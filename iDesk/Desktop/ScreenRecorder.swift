@@ -276,7 +276,7 @@ struct MediaHUDView: View {
             }
             .padding(26)
             .frame(width: 200, height: 170)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .liquidGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .frame(width: size.width, height: size.height * 0.82, alignment: .bottom)
             .allowsHitTesting(false)
             .transition(.opacity)

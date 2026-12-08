@@ -110,7 +110,7 @@ struct LockScreenView: View {
                     Text(verbatim: Device.words(String(localized: "Unlock on the iPhone with \(LockSettings.biometryName)")))
                         .font(.system(size: 18, weight: .medium))
                         .padding(.horizontal, 20).padding(.vertical, 10)
-                        .background(.ultraThinMaterial, in: Capsule())
+                        .liquidGlass(in: Capsule())
                         .padding(.top, 30)
                 }
                 .foregroundStyle(.white)

@@ -128,7 +128,7 @@ struct FillSuggestionView: View {
         let area = model.fillArea(suggestion)
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black.opacity(0.35))
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .liquidGlass(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .frame(width: area.width, height: area.height)
             Text("Choose a window for this side · Esc: no thanks")
                 .font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.85))
@@ -194,7 +194,7 @@ struct CaptureOverlayView: View {
                 Text("Drag to capture an area · click a window to capture it · Esc to cancel")
                     .font(.system(size: 15, weight: .medium))
                     .padding(.horizontal, 18).padding(.vertical, 12)
-                    .background(.regularMaterial, in: Capsule())
+                    .liquidGlass(in: Capsule())
                     .frame(width: size.width)
                     .offset(y: 28)
             }

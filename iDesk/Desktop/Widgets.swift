@@ -353,7 +353,7 @@ struct DesktopWidgetsView: View {
                 content(k)
                     .padding(14)
                     .frame(width: r.width, height: r.height, alignment: .topLeading)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .liquidGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .offset(x: r.minX, y: r.minY)
             }
         }

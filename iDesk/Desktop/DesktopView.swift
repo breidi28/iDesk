@@ -113,7 +113,7 @@ struct DesktopView: View {
                 if let banner = model.banner {
                     NotificationCard(notification: banner)
                         .frame(width: model.bannerRect.width, height: model.bannerRect.height)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .liquidGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .shadow(color: .black.opacity(0.4), radius: 14, y: 4)
                         .offset(x: model.bannerRect.minX, y: model.bannerRect.minY)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -144,7 +144,7 @@ struct DesktopView: View {
                         .font(.system(size: 14, weight: .medium))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 18).padding(.vertical, 12)
-                        .background(.regularMaterial, in: Capsule())
+                        .liquidGlass(in: Capsule())
                         .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
                         .frame(maxWidth: min(560, geo.size.width - 32))
                         .padding(.top, Layout.menuBar + 12)
@@ -333,7 +333,7 @@ private struct WindowView: View {
 
     var body: some View {
         let f = window.frame
-        let radius: CGFloat = window.isFullscreen ? 0 : window.isMaximized ? 6 : 10
+        let radius: CGFloat = window.isFullscreen ? 0 : 16
         VStack(spacing: 0) {
             if !window.isFullscreen {
                 TitleBar(title: window.title, focused: focused, frame: f, cursor: cursor,
@@ -374,7 +374,7 @@ private struct WindowView: View {
         .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
             .fill(Color.black.opacity(focused || window.isFullscreen ? 0 : 0.12))
             .allowsHitTesting(false))   // unfocused windows sit back a little (0.9.21)
-        .shadow(color: .black.opacity(focused ? 0.5 : 0.25), radius: focused ? 24 : 10, y: 8)
+        .shadow(color: .black.opacity(focused ? 0.55 : 0.2), radius: focused ? 30 : 10, y: focused ? 12 : 6)
         .offset(x: f.minX, y: f.minY)
         .scaleEffect(window.isClosing ? 0.94 : appeared ? 1 : 0.93)
         .onAppear { withAnimation(.easeOut(duration: 0.18)) { appeared = true } }
@@ -414,7 +414,7 @@ private struct FindBar: View {
         .font(.system(size: 13))
         .padding(.horizontal, 12)
         .frame(height: 34)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .liquidGlass(in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.white.opacity(0.15), lineWidth: 1))
         .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
         .padding(10)
@@ -855,9 +855,9 @@ private struct MenuBarView: View {
         let p = cursor.hover
         let system = model.systemMenuRect, app = model.appMenuRect, search = model.navButtonRect(.search)
         ZStack(alignment: .topLeading) {
-            Rectangle()
-                .fill(.ultraThinMaterial)
+            LinearGradient(colors: [.black.opacity(0.28), .clear], startPoint: .top, endPoint: .bottom)
                 .frame(width: model.screenSize.width, height: Layout.menuBar)
+                .allowsHitTesting(false)
             item(system, p) { Image(systemName: "square.grid.2x2.fill") }
             item(app, p) { Text(verbatim: model.appMenuTitle).font(.system(size: 13, weight: .bold)).lineLimit(1) }
             if let r = model.recordButtonRect {
@@ -870,6 +870,7 @@ private struct MenuBarView: View {
             }
             item(search, p) { Image(systemName: "magnifyingglass") }
             TrayView(compact: Layout.trayWidth(for: model.screenSize.width) < 290)
+                .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
                 .frame(width: model.trayRect.width, height: model.trayRect.height)
                 .offset(x: model.trayRect.minX, y: model.trayRect.minY)
         }
@@ -879,8 +880,9 @@ private struct MenuBarView: View {
         content()
             .font(.system(size: 13, weight: .medium))
             .padding(.horizontal, 6)
+            .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
             .frame(width: r.width, height: r.height)
-            .background(RoundedRectangle(cornerRadius: 5).fill(r.contains(p) ? Color.white.opacity(0.16) : .clear))
+            .background(Capsule().fill(r.contains(p) ? Color.white.opacity(0.18) : .clear))
             .offset(x: r.minX, y: r.minY)
     }
 }
@@ -895,11 +897,10 @@ private struct TaskbarView: View {
     var body: some View {
         let p = cursor.hover, slots = model.dockSlots, dock = model.dockRect(slots)
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.18), lineWidth: 1))
-                .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
+            Color.clear
                 .frame(width: dock.width, height: dock.height)
+                .liquidGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
                 .offset(x: dock.minX, y: dock.minY)
             ForEach(Array(slots.enumerated()), id: \.offset) { _, slot in
                 slotView(slot, p)
@@ -1203,7 +1204,7 @@ private struct SwitcherView: View {
             }
         }
         .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .liquidGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .shadow(color: .black.opacity(0.4), radius: 24, y: 8)
     }
 }
@@ -1365,7 +1366,7 @@ private struct TaskPreviewView: View {
         }
         .padding(8)
         .frame(width: width, height: height)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .liquidGlass(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .shadow(color: .black.opacity(0.4), radius: 14, y: 4)
         .offset(x: x, y: taskbarTop - height - 8)
         .allowsHitTesting(false)
@@ -1435,7 +1436,7 @@ private struct ShortcutsView: View {
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
             .padding(22)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .liquidGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .shadow(color: .black.opacity(0.4), radius: 24, y: 8)
         }
         .allowsHitTesting(false)
@@ -1558,23 +1559,20 @@ private struct ContextMenuView: View {
                 } else {
                     let hovered = item.enabled && menu.itemRect(i).contains(cursor.hover)
                     HStack(spacing: 10) {
-                        Group {
-                            if let s = item.symbol { Image(systemName: s) } else { Color.clear }
-                        }
-                        .frame(width: 18)
                         Text(item.title).font(.system(size: 13))
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 12)
                     .frame(height: Layout.menuItemHeight)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(hovered ? Color.accentColor.opacity(0.6) : .clear))
+                    .foregroundStyle(hovered ? Color.white : Color.primary)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovered ? Color.accentColor : .clear))
                     .opacity(item.enabled ? 1 : 0.4)
                 }
             }
         }
         .padding(Layout.menuPadding)
         .frame(width: f.width, height: f.height, alignment: .top)
-        .floatingPanel(cornerRadius: 10, shadow: 16)
+        .floatingPanel(cornerRadius: 14, shadow: 16)
         .offset(x: f.minX, y: f.minY)
     }
 }
@@ -1596,13 +1594,27 @@ private struct PanelAppear: ViewModifier {
 }
 
 extension View {
+    /// Apple's Liquid Glass (as on macOS 26 Tahoe and 27 Golden Gate, from iOS 26) where the system has it; the
+    /// frosted material it replaced on older iOS, or when built with an SDK before iOS 26.
+    @ViewBuilder func liquidGlass<S: Shape>(in shape: S) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
+        }
+        #else
+        background(.regularMaterial, in: shape)
+        #endif
+    }
+
     /// Panels grow and fade in from their anchor (dock for bottom panels) instead of popping (0.9.21).
     func panelAppear(_ anchor: UnitPoint) -> some View { modifier(PanelAppear(anchor: anchor)) }
 
     /// The look of the panels that float over the desktop (app menu, Spotlight, menus, etc.): frosted glass, a thin
     /// light edge and a soft shadow.
     func floatingPanel(cornerRadius r: CGFloat, shadow: CGFloat = 20) -> some View {
-        background(.regularMaterial, in: RoundedRectangle(cornerRadius: r, style: .continuous))
+        liquidGlass(in: RoundedRectangle(cornerRadius: r, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: r, style: .continuous).stroke(Color.white.opacity(0.13), lineWidth: 1))
             .shadow(color: .black.opacity(0.42), radius: shadow, y: shadow / 3)
     }
