@@ -195,7 +195,9 @@ final class MediaControl: NSObject, ObservableObject {
     }
 
     /// Sets the iPhone's volume (the slider of a hidden system volume view: the only way an app may).
-    private func setVolume(_ v: Float) {
+    var volume: Float { AVAudioSession.sharedInstance().outputVolume }
+
+    func setVolume(_ v: Float) {
         if volumeView.superview == nil, let w = PhoneWindow.current { w.addSubview(volumeView) }
         guard let slider = volumeView.subviews.compactMap({ $0 as? UISlider }).first else { return }
         slider.value = max(0, min(1, v))
@@ -213,6 +215,14 @@ final class MediaControl: NSObject, ObservableObject {
     }
 
     enum PlaybackCommand { case toggle, play, pause }
+
+    /// Skips what plays on the desktop by some seconds (back when negative).
+    func seek(_ seconds: Double) {
+        let script = "Array.from(document.querySelectorAll('video, audio')).filter(m => !m.paused)"
+            + ".forEach(m => { m.currentTime = Math.max(0, m.currentTime + (\(seconds))); })"
+        DesktopModel.shared.windows.compactMap(\.webView).forEach { $0.evaluateJavaScript(script) { _, _ in } }
+        show(symbol: seconds < 0 ? "gobackward.10" : "goforward.10", level: nil)
+    }
 
     /// Controls video/audio playback on the desktop: the focused window first, else any active media.
     func playPause(_ command: PlaybackCommand = .toggle) {

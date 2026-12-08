@@ -83,7 +83,7 @@ enum Layout {
     static let buttonHeight: CGFloat = 60         // a dock slot's height
     /// Full tray on a display, compact on the phone in portrait, so window icons still fit in
     /// the dock (0.9.17 - a fixed 290 tray used to push every window button off the bar).
-    static func trayWidth(for screenWidth: CGFloat) -> CGFloat { screenWidth >= 700 ? 330 : 156 }
+    static func trayWidth(for screenWidth: CGFloat) -> CGFloat { screenWidth >= 700 ? 190 : 96 }
 
     // App menu (grid)
     static let launcherMaxColumns = 6
@@ -262,7 +262,7 @@ final class DesktopModel: ObservableObject {
         Shortcut(name: String(localized: "Settings"), symbol: "gearshape.fill", url: DesktopPage.settings.url.absoluteString, hue: 0.0),
         Shortcut(name: String(localized: "Calendar"), symbol: "calendar", url: DesktopPage.calendar.url.absoluteString, hue: 0.05),
         Shortcut(name: String(localized: "SFTP"), symbol: "externaldrive.connected.to.line.below", url: DesktopPage.sftp.url.absoluteString, hue: 0.52),
-        Shortcut(name: String(localized: "Terminal"), symbol: "apple.terminal.fill", url: terminalURL, hue: 0.35),
+        Shortcut(name: String(localized: "Terminal"), symbol: "terminal.fill", url: terminalURL, hue: 0.35),
         Shortcut(name: String(localized: "Trash"), symbol: "trash.fill", url: trashURL, hue: 0.0),
     ]
     /// The Trash's desktop icon opens Files at the Trash (FilesExtras.swift).
@@ -428,6 +428,8 @@ final class DesktopModel: ObservableObject {
     @Published private(set) var taskPreview: TaskPreview?
     private var taskPreviewWork: DispatchWorkItem?
     /// Quick panel (click the clock): quick toggles, brightness, notifications.
+    enum QuickPanelMode { case controls, notifications }
+    @Published var quickPanelMode = QuickPanelMode.controls
     @Published var showQuickPanel = false {
         didSet { if showQuickPanel { showLauncher = false; contextMenu = nil; banner = nil } }
     }
@@ -1864,10 +1866,26 @@ final class DesktopModel: ObservableObject {
         return CGRect(x: systemMenuRect.maxX, y: 0, width: min(240, ceil(text) + 20), height: Layout.menuBar)
     }
 
-    /// System status at the right end of the menu bar.
+    /// The clock's text in the menu bar: day and date too on a wide display.
+    static func clockText(_ date: Date, compact: Bool) -> String {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        return compact ? time : date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) + "  " + time
+    }
+
+    /// The clock at the right end of the menu bar: opens Notification Center.
+    var clockRect: CGRect {
+        let text = Self.clockText(Date(), compact: screenSize.width < 700) as NSString
+        let w = ceil(text.size(withAttributes: [.font: UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)]).width) + 18
+        return CGRect(x: screenSize.width - 6 - w, y: 0, width: w, height: Layout.menuBar)
+    }
+
+    /// The Control Center item, left of the clock.
+    var controlCenterButtonRect: CGRect { CGRect(x: clockRect.minX - 32, y: 0, width: 32, height: Layout.menuBar) }
+
+    /// System status (memory, network, battery) left of Control Center; a click opens Control Center.
     var trayRect: CGRect {
         let w = Layout.trayWidth(for: screenSize.width)
-        return CGRect(x: screenSize.width - 6 - w, y: 0, width: w, height: Layout.menuBar).integral
+        return CGRect(x: controlCenterButtonRect.minX - w, y: 0, width: w, height: Layout.menuBar).integral
     }
 
     /// Where a minimized window shrinks to: its taskbar button, or - when the button does not fit
@@ -2493,8 +2511,10 @@ final class DesktopModel: ObservableObject {
             showDownloads = open
         } else if navButtonRect(.search).contains(p) {
             toggleSpotlight()
-        } else if trayRect.contains(p) {
-            showQuickPanel = true
+        } else if clockRect.contains(p) {
+            toggleQuickPanel(.notifications)
+        } else if controlCenterButtonRect.contains(p) || trayRect.contains(p) {
+            toggleQuickPanel(.controls)
         }
     }
 
@@ -3493,29 +3513,65 @@ final class DesktopModel: ObservableObject {
 
     var bannerRect: CGRect { CGRect(x: screenSize.width - 340, y: Layout.menuBar + 8, width: 328, height: 72) }
 
-    static let quickTileCount = 4
-    private static let quickPad: CGFloat = 14, quickHeader: CGFloat = 52, quickTile: CGFloat = 64,
-                       quickSlider: CGFloat = 36, quickGap: CGFloat = 12, quickListHeader: CGFloat = 30,
-                       quickRow: CGFloat = 62
+    /// Control Center (status items, the toggle icon) or Notification Center (the clock): one panel at a time.
+    func toggleQuickPanel(_ mode: QuickPanelMode) {
+        if showQuickPanel && quickPanelMode == mode { showQuickPanel = false; return }
+        quickPanelMode = mode
+        showQuickPanel = true
+    }
+
+    private static let quickPad: CGFloat = 12, quickGap: CGFloat = 10, quickWidth: CGFloat = 336,
+                       quickSlider: CGFloat = 64, quickHeader: CGFloat = 52, quickListHeader: CGFloat = 30,
+                       quickRow: CGFloat = 62, quickFooter: CGFloat = 26
+    /// A small module's side; wide modules are two of them and a gap.
+    private static var quickUnit: CGFloat { (quickWidth - quickPad * 2 - quickGap * 3) / 4 }
+    static let quickButtonCount = 4
 
     var quickPanelRect: CGRect {
-        let rows = notifications.isEmpty ? 0.7 : CGFloat(min(notifications.count, 5))
-        let h = Self.quickPad * 2 + Self.quickHeader + Self.quickTile + Self.quickGap + Self.quickSlider + Self.quickGap
-            + Self.quickListHeader + rows * Self.quickRow
-        return CGRect(x: screenSize.width - 352, y: Layout.menuBar + 6, width: 344, height: h)
+        let u = Self.quickUnit, g = Self.quickGap, pad = Self.quickPad
+        let h: CGFloat
+        if quickPanelMode == .controls {
+            h = pad * 2 + 3 * u + 3 * g + (Self.quickSlider + g) * 2 + Self.quickFooter
+        } else {
+            let rows = notifications.isEmpty ? 0.7 : CGFloat(min(notifications.count, 5))
+            h = pad * 2 + Self.quickHeader + Self.quickListHeader + rows * Self.quickRow
+        }
+        return CGRect(x: screenSize.width - Self.quickWidth - 8, y: Layout.menuBar + 6, width: Self.quickWidth, height: h)
     }
 
-    func quickTileRect(_ i: Int) -> CGRect {
-        let r = quickPanelRect, gap: CGFloat = 6
-        let w = (r.width - Self.quickPad * 2 - gap * CGFloat(Self.quickTileCount - 1)) / CGFloat(Self.quickTileCount)
-        return CGRect(x: r.minX + Self.quickPad + CGFloat(i) * (w + gap), y: r.minY + Self.quickPad + Self.quickHeader,
-                      width: w, height: Self.quickTile)
+    private var quickOrigin: CGPoint { CGPoint(x: quickPanelRect.minX + Self.quickPad, y: quickPanelRect.minY + Self.quickPad) }
+    var wifiTileRect: CGRect {
+        CGRect(x: quickOrigin.x, y: quickOrigin.y, width: Self.quickUnit * 2 + Self.quickGap, height: Self.quickUnit)
+    }
+    var focusTileRect: CGRect { wifiTileRect.offsetBy(dx: 0, dy: Self.quickUnit + Self.quickGap) }
+    var nowPlayingRect: CGRect {
+        let w = wifiTileRect
+        return CGRect(x: w.maxX + Self.quickGap, y: w.minY, width: w.width, height: focusTileRect.maxY - w.minY)
+    }
+    /// Back 10 s, play / pause, forward 10 s.
+    func mediaButtonRect(_ i: Int) -> CGRect {
+        let r = nowPlayingRect
+        return CGRect(x: r.midX - 66 + CGFloat(i) * 46, y: r.maxY - 52, width: 40, height: 40)
+    }
+    /// Screenshot, screen recording, hide the Dock, night filter.
+    func quickButtonRect(_ i: Int) -> CGRect {
+        let u = Self.quickUnit
+        return CGRect(x: quickOrigin.x + CGFloat(i) * (u + Self.quickGap), y: focusTileRect.maxY + Self.quickGap, width: u, height: u)
+    }
+    var displayModuleRect: CGRect {
+        CGRect(x: quickOrigin.x, y: quickButtonRect(0).maxY + Self.quickGap,
+               width: Self.quickWidth - Self.quickPad * 2, height: Self.quickSlider)
+    }
+    var soundModuleRect: CGRect { displayModuleRect.offsetBy(dx: 0, dy: Self.quickSlider + Self.quickGap) }
+    /// A slider module's bar: a click on it sets the level.
+    func sliderBarRect(_ module: CGRect) -> CGRect {
+        CGRect(x: module.minX + 40, y: module.minY + 32, width: module.width - 80, height: 24)
+    }
+    var quickSettingsRect: CGRect {
+        CGRect(x: quickPanelRect.midX - 100, y: soundModuleRect.maxY + Self.quickGap, width: 200, height: Self.quickFooter)
     }
 
-    var quickSliderY: CGFloat { quickPanelRect.minY + Self.quickPad + Self.quickHeader + Self.quickTile + Self.quickGap }
-    var brightnessDownRect: CGRect { CGRect(x: quickPanelRect.minX + Self.quickPad, y: quickSliderY, width: 36, height: 36) }
-    var brightnessUpRect: CGRect { CGRect(x: quickPanelRect.maxX - Self.quickPad - 36, y: quickSliderY, width: 36, height: 36) }
-    var notificationsTop: CGFloat { quickSliderY + Self.quickSlider + Self.quickGap }
+    var notificationsTop: CGFloat { quickPanelRect.minY + Self.quickPad + Self.quickHeader }
     var clearNotificationsRect: CGRect {
         CGRect(x: quickPanelRect.maxX - Self.quickPad - 90, y: notificationsTop, width: 90, height: 26)
     }
@@ -3531,20 +3587,41 @@ final class DesktopModel: ObservableObject {
     }
 
     private func clickQuickPanel(at p: CGPoint) {
-        guard quickPanelRect.contains(p) else { showQuickPanel = false; return }
-        switch (0..<Self.quickTileCount).first(where: { quickTileRect($0).contains(p) }) {
-        case 0?: doNotDisturb.toggle()
-        case 1?: autoHideTaskbar.toggle()
-        case 2?: takeScreenshot()
-        case 3?: showQuickPanel = false; openPage(.settings)
-        default:
-            if brightnessDownRect.contains(p) { externalBrightness = max(0.2, externalBrightness - 0.1) }
-            else if brightnessUpRect.contains(p) { externalBrightness = min(1, externalBrightness + 0.1) }
-            else if clearNotificationsRect.contains(p) { notifications = [] }
+        guard quickPanelRect.contains(p) else {
+            // The other panel's menu bar item switches to it; anything else closes the panel.
+            let other: QuickPanelMode? = p.y >= menuBarHitBottom ? nil : clockRect.contains(p) ? .notifications
+                : controlCenterButtonRect.contains(p) || trayRect.contains(p) ? .controls : nil
+            if let other, other != quickPanelMode { quickPanelMode = other } else { showQuickPanel = false }
+            return
+        }
+        if quickPanelMode == .notifications {
+            if clearNotificationsRect.contains(p) { notifications = [] }
             else if let i = notifications.prefix(5).indices.first(where: { notificationRect($0).contains(p) }) {
                 if notificationCloseRect(i).insetBy(dx: -4, dy: -4).contains(p) { notifications.remove(at: i) }
                 else { openNotification(notifications[i]) }
             }
+            return
+        }
+        func level(_ bar: CGRect) -> Double { Double(min(max(0, (p.x - bar.minX) / max(1, bar.width)), 1)) }
+        if focusTileRect.contains(p) {
+            doNotDisturb.toggle()
+        } else if let i = (0..<3).first(where: { mediaButtonRect($0).contains(p) }) {
+            if i == 1 { MediaControl.shared.playPause() } else { MediaControl.shared.seek(i == 0 ? -10 : 10) }
+        } else if let i = (0..<Self.quickButtonCount).first(where: { quickButtonRect($0).contains(p) }) {
+            switch i {
+            case 0: takeScreenshot()
+            case 1: showQuickPanel = false; ScreenRecorder.shared.toggle()
+            case 2: autoHideTaskbar.toggle()
+            default: NightFilter.mode = NightFilter.mode == .off ? .always : .off
+            }
+        } else if sliderBarRect(displayModuleRect).insetBy(dx: -14, dy: -4).contains(p) {
+            externalBrightness = 0.2 + 0.8 * level(sliderBarRect(displayModuleRect))
+        } else if sliderBarRect(soundModuleRect).insetBy(dx: -14, dy: -4).contains(p) {
+            MediaControl.shared.setVolume(Float(level(sliderBarRect(soundModuleRect))))
+            objectWillChange.send()
+        } else if quickSettingsRect.contains(p) {
+            showQuickPanel = false
+            openPage(.settings)
         }
     }
 
@@ -4059,7 +4136,7 @@ extension DesktopModel {
             self.hotCornerArmed = false
             switch corner {
             case 0: if self.recents == nil { self.toggleRecents() }
-            case 1: self.showQuickPanel = true
+            case 1: self.quickPanelMode = .notifications; self.showQuickPanel = true
             default: self.toggleShowDesktop()
             }
         }

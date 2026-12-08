@@ -232,28 +232,77 @@ struct AppIcon: View {
     let size: CGFloat
 
     var body: some View {
-        if let icon = shortcut.app?.icon
-            ?? (shortcut.webApp ? WebApps.shared.icon(for: shortcut.url) : nil) {
-            Image(uiImage: icon)
-                .resizable()
-                .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
-                .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
-        } else {
-            placeholder
+        MacIcon(image: shortcut.app?.icon ?? (shortcut.webApp ? WebApps.shared.icon(for: shortcut.url) : nil),
+                symbol: shortcut.symbol, hue: shortcut.hue, size: size)
+    }
+}
+
+/// An icon drawn the way macOS 26 / 27 draws app icons: a continuous-corner squircle, light from above, a glass
+/// rim and a soft contact shadow. An app's own artwork fills it; small artwork (a site's favicon) sits on white
+/// inside it, as macOS does with icons that don't follow its shape. Without artwork: an SF Symbol on a gradient.
+struct MacIcon: View {
+    var image: UIImage? = nil
+    var symbol = "app.fill"
+    var hue = 0.6
+    let size: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+        let style = Self.style(for: symbol, hue: hue)
+        ZStack {
+            if let image {
+                if image.size.width * image.scale >= 96 {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Color.white
+                    Image(uiImage: image).resizable().scaledToFit().padding(size * 0.2)
+                }
+            } else {
+                LinearGradient(colors: style.colors, startPoint: .top, endPoint: .bottom)
+                if symbol == "calendar" {
+                    TimelineView(.periodic(from: .now, by: 600)) { ctx in
+                        VStack(spacing: 0) {
+                            Text(ctx.date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
+                                .font(.system(size: size * 0.16, weight: .semibold)).foregroundStyle(style.glyph)
+                            Text(ctx.date.formatted(.dateTime.day()))
+                                .font(.system(size: size * 0.46, weight: .regular)).foregroundStyle(Color(white: 0.15))
+                        }
+                    }
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: size * 0.48, weight: .medium))
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(style.glyph)
+                        .shadow(color: .black.opacity(0.18), radius: size * 0.02, y: size * 0.01)
+                }
+            }
+            LinearGradient(colors: [.white.opacity(image == nil ? 0.22 : 0.1), .clear], startPoint: .top, endPoint: .center)
         }
+        .frame(width: size, height: size)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.06), .white.opacity(0.22)],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    lineWidth: max(0.5, size * 0.018)))
+        .shadow(color: .black.opacity(0.28), radius: size * 0.06, y: size * 0.035)
     }
 
-    private var placeholder: some View {
-        RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-            .fill(LinearGradient(colors: [Color(hue: shortcut.hue, saturation: 0.65, brightness: 0.95),
-                                          Color(hue: shortcut.hue, saturation: 0.8, brightness: 0.65)],
-                                 startPoint: .top, endPoint: .bottom))
-            .frame(width: size, height: size)
-            .overlay(Image(systemName: shortcut.symbol)
-                .font(.system(size: size * 0.45, weight: .semibold))
-                .foregroundStyle(.white))
-            .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
+    /// Colours of iDesk's own apps, after their macOS counterparts; other symbols take a gradient of their hue.
+    static func style(for symbol: String, hue: Double = 0.6) -> (colors: [Color], glyph: Color) {
+        switch symbol {
+        case "globe": return ([Color(red: 0.38, green: 0.72, blue: 1), Color(red: 0.04, green: 0.4, blue: 0.95)], .white)
+        case "folder.fill": return ([Color(red: 0.56, green: 0.83, blue: 1), Color(red: 0.18, green: 0.56, blue: 0.98)], .white)
+        case "gearshape.fill": return ([Color(white: 0.72), Color(white: 0.44)], Color(white: 0.18))
+        case "calendar": return ([.white, Color(white: 0.9)], Color(red: 0.95, green: 0.24, blue: 0.21))
+        case "terminal.fill": return ([Color(white: 0.24), Color(white: 0.05)], Color(white: 0.92))
+        case "trash.fill": return ([Color(white: 0.97), Color(white: 0.83)], Color(white: 0.45))
+        case "externaldrive.connected.to.line.below":
+            return ([Color(red: 0.42, green: 0.86, blue: 0.8), Color(red: 0.04, green: 0.54, blue: 0.6)], .white)
+        case "square.grid.3x3.fill": return ([.white, Color(white: 0.88)], Color(red: 0.3, green: 0.45, blue: 0.95))
+        case "square.stack.3d.up.fill": return ([Color(white: 0.62), Color(white: 0.36)], .white)
+        case "bell.fill": return ([Color(red: 1, green: 0.42, blue: 0.4), Color(red: 0.92, green: 0.16, blue: 0.2)], .white)
+        default:
+            return ([Color(hue: hue, saturation: 0.55, brightness: 0.98), Color(hue: hue, saturation: 0.85, brightness: 0.7)], .white)
+        }
     }
 }
 
@@ -869,20 +918,31 @@ private struct MenuBarView: View {
                     .offset(x: r.minX, y: r.minY)
             }
             item(search, p) { Image(systemName: "magnifyingglass") }
-            TrayView(compact: Layout.trayWidth(for: model.screenSize.width) < 290)
+            TrayView(compact: Layout.trayWidth(for: model.screenSize.width) < 150)
                 .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
                 .frame(width: model.trayRect.width, height: model.trayRect.height)
                 .offset(x: model.trayRect.minX, y: model.trayRect.minY)
+            let open = model.showQuickPanel
+            item(model.controlCenterButtonRect, p, on: open && model.quickPanelMode == .controls) {
+                Image(systemName: "switch.2")
+            }
+            item(model.clockRect, p, on: open && model.quickPanelMode == .notifications) {
+                TimelineView(.periodic(from: .now, by: 15)) { ctx in
+                    Text(verbatim: DesktopModel.clockText(ctx.date, compact: model.screenSize.width < 700))
+                        .monospacedDigit().lineLimit(1)
+                }
+            }
         }
     }
 
-    private func item<Content: View>(_ r: CGRect, _ p: CGPoint, @ViewBuilder _ content: () -> Content) -> some View {
+    private func item<Content: View>(_ r: CGRect, _ p: CGPoint, on: Bool = false,
+                                     @ViewBuilder _ content: () -> Content) -> some View {
         content()
             .font(.system(size: 13, weight: .medium))
             .padding(.horizontal, 6)
             .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
             .frame(width: r.width, height: r.height)
-            .background(Capsule().fill(r.contains(p) ? Color.white.opacity(0.18) : .clear))
+            .background(Capsule().fill(on ? Color.white.opacity(0.28) : r.contains(p) ? Color.white.opacity(0.18) : .clear))
             .offset(x: r.minX, y: r.minY)
     }
 }
@@ -918,7 +978,7 @@ private struct TaskbarView: View {
         let size = slot.rect.width - 4
         switch slot.kind {
         case .launcher: systemSlot("square.grid.3x3.fill", slot, active: model.showLauncher, p)
-        case .recents: systemSlot("square.stack.3d.up", slot, active: model.recents != nil, p)
+        case .recents: systemSlot("square.stack.3d.up.fill", slot, active: model.recents != nil, p)
         case .trash: systemSlot("trash.fill", slot, active: false, p)
         case .workspace(let n): workspaceSlot(n, slot, p)
         case nil:
@@ -941,14 +1001,8 @@ private struct TaskbarView: View {
     private func systemSlot(_ name: String, _ slot: DesktopModel.DockSlot, active: Bool, _ p: CGPoint) -> some View {
         let s = slot.rect.width - 4
         return VStack(spacing: 2) {
-            Image(systemName: name)
-                .font(.system(size: s * 0.46, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: s, height: s)
-                .background(RoundedRectangle(cornerRadius: s * 0.24, style: .continuous)
-                    .fill(active ? Color.accentColor : Color(white: 0.3).opacity(0.9))
-                    .shadow(color: .black.opacity(0.3), radius: 2, y: 1))
-            Color.clear.frame(width: 4, height: 4)
+            MacIcon(symbol: name, size: s)
+            Circle().fill(Color.white.opacity(active ? 0.9 : 0)).frame(width: 4, height: 4)
         }
         .frame(width: slot.rect.width, height: slot.rect.height)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -984,20 +1038,8 @@ private struct WindowSlot: View {
     var body: some View {
         let active = focused && !window.isMinimized
         VStack(spacing: 2) {
-            Group {
-                if let icon = window.icon {
-                    Image(uiImage: icon).resizable()
-                } else {
-                    Image(systemName: window.symbol).font(.system(size: size * 0.46, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color(white: 0.28))
-                }
-            }
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
-            .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-            .opacity(window.isMinimized ? 0.55 : 1)
+            MacIcon(image: window.icon, symbol: window.symbol, size: size)
+                .opacity(window.isMinimized ? 0.55 : 1)
             Circle()
                 .fill(Color.white.opacity(active ? 1 : 0.55))
                 .frame(width: 4, height: 4)
@@ -1048,17 +1090,8 @@ private struct TrayView: View {
                     }
                     .foregroundStyle(level <= 0.2 && UIDevice.current.batteryState == .unplugged ? Color.orange : Color.primary)
                 }
-                Image(systemName: "switch.2")
-                HStack(spacing: 6) {
-                    if !compact {
-                        Text(ctx.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                    }
-                    Text(ctx.date.formatted(date: .omitted, time: .shortened)).monospacedDigit()
-                }
-                .font(.system(size: 13, weight: .medium))
-                .lineLimit(1)
             }
-            .padding(.trailing, 6)
+            .padding(.trailing, 4)
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
@@ -1183,16 +1216,7 @@ private struct SwitcherView: View {
         HStack(spacing: 12) {
             ForEach(Array(windows.enumerated()), id: \.element.id) { i, w in
                 VStack(spacing: 10) {
-                    Group {
-                        if let icon = w.icon {
-                            Image(uiImage: icon).resizable()
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        } else {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.1))
-                                .overlay(Image(systemName: w.symbol).font(.system(size: 26)))
-                        }
-                    }
-                    .frame(width: 56, height: 56)
+                    MacIcon(image: w.icon, symbol: w.symbol, size: 56)
                     Text(w.title).font(.system(size: 12, weight: .medium)).lineLimit(2)
                         .multilineTextAlignment(.center)
                 }
@@ -1215,95 +1239,180 @@ private struct SwitcherView: View {
 private struct QuickPanelView: View {
     @ObservedObject var model: DesktopModel
     @ObservedObject var cursor: CursorModel
+    @ObservedObject private var network = NetworkStatus.shared
+    @ObservedObject private var recorder = ScreenRecorder.shared
+    @ObservedObject private var media = MediaControl.shared      // volume changes redraw the Sound slider
 
     var body: some View {
         let r = model.quickPanelRect, p = cursor.hover
         ZStack(alignment: .topLeading) {
-            TimelineView(.periodic(from: .now, by: 15)) { ctx in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ctx.date.formatted(date: .omitted, time: .shortened))
-                        .font(.system(size: 26, weight: .semibold).monospacedDigit())
-                    Text(ctx.date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
-                }
-            }
-            .offset(x: 14, y: 12)
-
-            ForEach(0..<DesktopModel.quickTileCount, id: \.self) { i in
-                let t = model.quickTileRect(i)
-                let (symbol, label, on) = tile(i)
-                VStack(spacing: 6) {
-                    Image(systemName: symbol).font(.system(size: 17, weight: .medium))
-                    Text(label).font(.system(size: 10.5, weight: .medium)).lineLimit(2).multilineTextAlignment(.center)
-                }
-                .frame(width: t.width, height: t.height)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(on ? Color.accentColor.opacity(0.75) : Color.white.opacity(t.contains(p) ? 0.18 : 0.1)))
-                .offset(x: t.minX - r.minX, y: t.minY - r.minY)
-            }
-
-            // Brightness of the external display: − bar +
-            let down = model.brightnessDownRect, up = model.brightnessUpRect
-            Group {
-                roundButton("sun.min", hovered: down.contains(p)).offset(x: down.minX - r.minX, y: down.minY - r.minY)
-                roundButton("sun.max.fill", hovered: up.contains(p)).offset(x: up.minX - r.minX, y: up.minY - r.minY)
-                let barX = down.maxX + 10, barW = up.minX - 10 - barX
-                Capsule().fill(Color.white.opacity(0.12)).frame(width: barW, height: 8)
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.85))
-                            .frame(width: barW * CGFloat((model.externalBrightness - 0.2) / 0.8), height: 8)
-                    }
-                    .offset(x: barX - r.minX, y: down.midY - 4 - r.minY)
-            }
-
-            // Notifications
-            let top = model.notificationsTop
-            Text("Notifications").font(.system(size: 13, weight: .semibold))
-                .offset(x: 14, y: top + 5 - r.minY)
-            if !model.notifications.isEmpty {
-                let c = model.clearNotificationsRect
-                Text("Clear all").font(.system(size: 12, weight: .medium))
-                    .frame(width: c.width, height: c.height)
-                    .background(Capsule().fill(Color.white.opacity(c.contains(p) ? 0.2 : 0.1)))
-                    .offset(x: c.minX - r.minX, y: c.minY - r.minY)
-            } else {
-                Text("No notifications").font(.system(size: 12)).foregroundStyle(.secondary)
-                    .offset(x: 14, y: top + 34 - r.minY)
-            }
-            ForEach(Array(model.notifications.prefix(5).enumerated()), id: \.element.id) { i, n in
-                let row = model.notificationRect(i)
-                NotificationCard(notification: n)
-                    .frame(width: row.width, height: row.height)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.white.opacity(row.contains(p) ? 0.14 : 0.07)))
-                    .overlay(alignment: .topTrailing) {
-                        Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
-                            .frame(width: 20, height: 20)
-                            .background(Circle().fill(Color.white.opacity(model.notificationCloseRect(i).contains(p) ? 0.3 : 0.12)))
-                            .padding(6)
-                            .opacity(row.contains(p) ? 1 : 0)
-                    }
-                    .offset(x: row.minX - r.minX, y: row.minY - r.minY)
-            }
+            if model.quickPanelMode == .controls { controls(r, p) } else { notificationCenter(r, p) }
         }
         .frame(width: r.width, height: r.height, alignment: .topLeading)
-        .floatingPanel(cornerRadius: 16)
         .offset(x: r.minX, y: r.minY)
     }
 
-    private func tile(_ i: Int) -> (String, LocalizedStringKey, Bool) {
-        switch i {
-        case 0: return ("moon.fill", "Do not disturb", model.doNotDisturb)
-        case 1: return ("dock.arrow.down.rectangle", "Hide taskbar", model.autoHideTaskbar)
-        case 2: return ("camera.viewfinder", "Screenshot", false)
-        default: return ("gearshape", "Settings", false)
+    // MARK: Control Center: Liquid Glass modules, as on macOS 26 / 27
+
+    @ViewBuilder private func controls(_ r: CGRect, _ p: CGPoint) -> some View {
+        let online = network.kind != .offline
+        module(model.wifiTileRect, r, p) {
+            tile(network.symbol, on: online, tint: .accentColor,
+                 title: network.kind == .wifi ? String(localized: "Wi-Fi") : String(localized: "Network"),
+                 detail: networkDetail)
+        }
+        module(model.focusTileRect, r, p) {
+            tile("moon.fill", on: model.doNotDisturb, tint: .indigo, title: String(localized: "Focus"),
+                 detail: model.doNotDisturb ? String(localized: "Do Not Disturb") : String(localized: "Off"))
+        }
+        module(model.nowPlayingRect, r, p, radius: 26) {
+            VStack(alignment: .leading, spacing: 4) {
+                Image(systemName: "music.note").font(.system(size: 20)).foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.12)))
+                Text("Desktop media").font(.system(size: 13, weight: .semibold))
+            }
+            .padding(14)
+        }
+        ForEach(0..<3, id: \.self) { i in
+            let b = model.mediaButtonRect(i)
+            Image(systemName: ["backward.fill", "playpause.fill", "forward.fill"][i])
+                .font(.system(size: i == 1 ? 22 : 17))
+                .frame(width: b.width, height: b.height)
+                .background(Circle().fill(Color.white.opacity(b.contains(p) ? 0.16 : 0)))
+                .offset(x: b.minX - r.minX, y: b.minY - r.minY)
+        }
+        ForEach(0..<DesktopModel.quickButtonCount, id: \.self) { i in
+            let b = model.quickButtonRect(i)
+            let (symbol, on) = roundButton(i)
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(on ? Color.white : Color.primary)
+                .frame(width: b.width, height: b.height)
+                .background(Circle().fill(on ? Color.accentColor : Color.white.opacity(b.contains(p) ? 0.12 : 0)))
+                .liquidGlass(in: Circle())
+                .offset(x: b.minX - r.minX, y: b.minY - r.minY)
+        }
+        slider(model.displayModuleRect, r, p, title: String(localized: "Display"), low: "sun.min", high: "sun.max",
+               level: (model.externalBrightness - 0.2) / 0.8)
+        slider(model.soundModuleRect, r, p, title: String(localized: "Sound"), low: "speaker.fill", high: "speaker.wave.3.fill",
+               level: Double(media.volume))
+        let s = model.quickSettingsRect
+        Text("Control Center Settings…").font(.system(size: 12, weight: .medium))
+            .frame(width: s.width, height: s.height)
+            .background(Capsule().fill(Color.white.opacity(s.contains(p) ? 0.18 : 0)))
+            .liquidGlass(in: Capsule())
+            .offset(x: s.minX - r.minX, y: s.minY - r.minY)
+    }
+
+    private var networkDetail: String {
+        switch network.kind {
+        case .wifi: return String(localized: "Connected")
+        case .cellular: return String(localized: "Cellular")
+        case .wired: return String(localized: "Ethernet")
+        case .other: return String(localized: "Connected")
+        case .offline: return String(localized: "Not connected")
         }
     }
 
-    private func roundButton(_ symbol: String, hovered: Bool) -> some View {
-        Image(systemName: symbol).font(.system(size: 14))
-            .frame(width: 36, height: 36)
-            .background(Circle().fill(Color.white.opacity(hovered ? 0.2 : 0.1)))
+    private func roundButton(_ i: Int) -> (String, Bool) {
+        switch i {
+        case 0: return ("camera.viewfinder", false)
+        case 1: return ("record.circle", recorder.isRecording)
+        case 2: return ("dock.arrow.down.rectangle", model.autoHideTaskbar)
+        default: return ("sun.horizon.fill", NightFilter.mode != .off)
+        }
+    }
+
+    /// A Control Center module: Liquid Glass, rounded like a capsule when it is short.
+    private func module<Content: View>(_ t: CGRect, _ r: CGRect, _ p: CGPoint, radius: CGFloat? = nil,
+                                       @ViewBuilder _ content: () -> Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius ?? min(t.height / 2, 26), style: .continuous)
+        return content()
+            .frame(width: t.width, height: t.height, alignment: .topLeading)
+            .background(shape.fill(Color.white.opacity(t.contains(p) ? 0.08 : 0)))
+            .liquidGlass(in: shape)
+            .offset(x: t.minX - r.minX, y: t.minY - r.minY)
+    }
+
+    /// Round icon, then the name and state, as the Wi-Fi and Focus modules of macOS.
+    private func tile(_ symbol: String, on: Bool, tint: Color, title: String, detail: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(on ? (tint == .accentColor ? Color.accentColor : Color.white) : Color.primary)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(on ? (tint == .accentColor ? Color.white : tint) : Color.white.opacity(0.18)))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: title).font(.system(size: 13, weight: .semibold))
+                Text(verbatim: detail).font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+        }
+        .padding(.leading, 14)
+        .frame(maxHeight: .infinity)
+    }
+
+    private func slider(_ m: CGRect, _ r: CGRect, _ p: CGPoint, title: String, low: String, high: String, level: Double) -> some View {
+        let bar = model.sliderBarRect(m)
+        let k = CGFloat(min(max(level, 0), 1))
+        return module(m, r, p, radius: 22) {
+            ZStack(alignment: .topLeading) {
+                Text(verbatim: title).font(.system(size: 13, weight: .semibold)).offset(x: 16, y: 9)
+                Image(systemName: low).font(.system(size: 12)).foregroundStyle(.secondary)
+                    .frame(width: 30, height: bar.height).offset(x: 8, y: bar.minY - m.minY)
+                Capsule().fill(Color.white.opacity(0.2))
+                    .frame(width: bar.width, height: 6)
+                    .overlay(alignment: .leading) { Capsule().fill(Color.white).frame(width: bar.width * k, height: 6) }
+                    .offset(x: bar.minX - m.minX, y: bar.midY - 3 - m.minY)
+                Image(systemName: high).font(.system(size: 12)).foregroundStyle(.secondary)
+                    .frame(width: 34, height: bar.height).offset(x: bar.maxX - m.minX + 4, y: bar.minY - m.minY)
+            }
+        }
+    }
+
+    // MARK: Notification Center (the clock)
+
+    @ViewBuilder private func notificationCenter(_ r: CGRect, _ p: CGPoint) -> some View {
+        RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.clear)
+            .frame(width: r.width, height: r.height)
+            .liquidGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        TimelineView(.periodic(from: .now, by: 15)) { ctx in
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ctx.date.formatted(date: .omitted, time: .shortened))
+                    .font(.system(size: 26, weight: .semibold).monospacedDigit())
+                Text(ctx.date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+        }
+        .offset(x: 16, y: 12)
+        let top = model.notificationsTop
+        Text("Notifications").font(.system(size: 13, weight: .semibold))
+            .offset(x: 16, y: top + 5 - r.minY)
+        if !model.notifications.isEmpty {
+            let c = model.clearNotificationsRect
+            Text("Clear all").font(.system(size: 12, weight: .medium))
+                .frame(width: c.width, height: c.height)
+                .background(Capsule().fill(Color.white.opacity(c.contains(p) ? 0.2 : 0.1)))
+                .offset(x: c.minX - r.minX, y: c.minY - r.minY)
+        } else {
+            Text("No notifications").font(.system(size: 12)).foregroundStyle(.secondary)
+                .offset(x: 16, y: top + 34 - r.minY)
+        }
+        ForEach(Array(model.notifications.prefix(5).enumerated()), id: \.element.id) { i, n in
+            let row = model.notificationRect(i)
+            NotificationCard(notification: n)
+                .frame(width: row.width, height: row.height)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.white.opacity(row.contains(p) ? 0.14 : 0.07)))
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(Color.white.opacity(model.notificationCloseRect(i).contains(p) ? 0.3 : 0.12)))
+                        .padding(6)
+                        .opacity(row.contains(p) ? 1 : 0)
+                }
+                .offset(x: row.minX - r.minX, y: row.minY - r.minY)
+        }
     }
 }
 
@@ -1313,16 +1422,7 @@ private struct NotificationCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Group {
-                if let icon = notification.app?.icon {
-                    Image(uiImage: icon).resizable()
-                } else {
-                    RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.15))
-                        .overlay(Image(systemName: "bell.fill").font(.system(size: 14)))
-                }
-            }
-            .frame(width: 32, height: 32)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            MacIcon(image: notification.app?.icon, symbol: "bell.fill", size: 32)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text(notification.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)

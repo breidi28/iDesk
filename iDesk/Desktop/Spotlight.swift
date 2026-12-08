@@ -152,7 +152,7 @@ extension DesktopModel {
         out.append(SpotlightResult(kind: .web,
                                    title: isAddress ? String(localized: "Open \(q)") : String(localized: "Search the web for “\(q)”"),
                                    subtitle: isAddress ? target.absoluteString : "Google",
-                                   symbol: isAddress ? "safari" : "globe") { [weak self] in self?.openWindow(target) })
+                                   symbol: "globe") { [weak self] in self?.openWindow(target) })
         return Array(out.prefix(Spotlight.maxRows))
     }
 

@@ -35,7 +35,7 @@ final class DeskWindow: NSObject, ObservableObject, Identifiable, WKUIDelegate, 
         case .browser: return "globe"
         case let .system(page): return page.symbol
         case .guest: return "app.fill"
-        case .terminal: return "apple.terminal.fill"
+        case .terminal: return "terminal.fill"
         }
     }
     @Published var frame: CGRect
