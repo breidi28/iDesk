@@ -893,7 +893,7 @@ private struct TaskbarView: View {
     @ObservedObject var cursor: CursorModel
 
     var body: some View {
-        let p = cursor.hover, dock = model.dockRect
+        let p = cursor.hover, slots = model.dockSlots, dock = model.dockRect(slots)
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(.ultraThinMaterial)
@@ -901,11 +901,11 @@ private struct TaskbarView: View {
                 .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
                 .frame(width: dock.width, height: dock.height)
                 .offset(x: dock.minX, y: dock.minY)
-            ForEach(Array(model.dockSlots.enumerated()), id: \.offset) { _, slot in
+            ForEach(Array(slots.enumerated()), id: \.offset) { _, slot in
                 slotView(slot, p)
                     .offset(x: slot.rect.minX, y: slot.rect.minY)
             }
-            if let r = model.dockDividerRect {
+            if let r = model.dockDividerRect(slots) {
                 Rectangle().fill(Color.white.opacity(0.25))
                     .frame(width: r.width, height: r.height)
                     .offset(x: r.minX, y: r.minY)

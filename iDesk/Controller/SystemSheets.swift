@@ -24,11 +24,13 @@ final class DocumentPicker: NSObject, UIDocumentPickerDelegate {
 
     /// Allows any file type (filtering by type often greys out .p12 / .mobileprovision).
     /// Files are copied into the app's temporary folder, so no security-scoped access is needed.
-    static func present(completion: @escaping ([URL]) -> Void) {
+    /// `folder`: pick one folder to use in place (no copy); the URL needs security-scoped access.
+    static func present(folder: Bool = false, completion: @escaping ([URL]) -> Void) {
         guard let host = topViewController() else { return }
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
+        let picker = folder ? UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
+            : UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
         // Several IPAs at once; or the certificate files (.p12, .mobileprovision, pass.txt) together.
-        picker.allowsMultipleSelection = true
+        picker.allowsMultipleSelection = !folder
         let delegate = DocumentPicker(completion: completion)
         picker.delegate = delegate
         active = delegate

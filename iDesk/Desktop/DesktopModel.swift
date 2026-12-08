@@ -1459,7 +1459,8 @@ final class DesktopModel: ObservableObject {
 
     func setWindowFrame(_ w: DeskWindow, _ f: CGRect, flush: Bool = false) {
         frameFlushWork?.cancel()
-        if flush {
+        // A move only shifts the window (no page relayout), so it follows the pointer at the full input rate.
+        if flush || (pendingFrame == nil && f.size == w.frame.size) {
             pendingFrame = nil
             lastFramePublish = CFAbsoluteTimeGetCurrent()
             w.frame = f
@@ -1822,19 +1823,19 @@ final class DesktopModel: ObservableObject {
     }
 
     /// The Dock's pill, around its slots.
-    var dockRect: CGRect {
-        let slots = dockSlots
+    var dockRect: CGRect { dockRect(dockSlots) }
+
+    func dockRect(_ slots: [DockSlot]) -> CGRect {
         guard let first = slots.first, let last = slots.last else { return .zero }
         return CGRect(x: first.rect.minX - Layout.dockPad, y: screenSize.height - Layout.dockMargin - Layout.dockHeight,
                       width: last.rect.maxX - first.rect.minX + Layout.dockPad * 2, height: Layout.dockHeight)
     }
 
     /// The hairline in the dock before Recent apps and Trash.
-    var dockDividerRect: CGRect? {
-        let slots = dockSlots
+    func dockDividerRect(_ slots: [DockSlot]) -> CGRect? {
         guard let i = slots.firstIndex(where: { $0.kind == .recents }), i > 0 else { return nil }
         let mid = (slots[i - 1].rect.maxX + slots[i].rect.minX) / 2
-        return CGRect(x: mid - 0.5, y: dockRect.minY + 12, width: 1, height: Layout.dockHeight - 24)
+        return CGRect(x: mid - 0.5, y: dockRect(slots).minY + 12, width: 1, height: Layout.dockHeight - 24)
     }
 
     var trashSlotRect: CGRect { dockSlots.first { $0.kind == .trash }?.rect ?? .zero }
